@@ -1,6 +1,6 @@
 # Plealine File Structure
 
-Complete guide to the `/Users/atharva/plealine` monorepo.
+Complete guide to the monorepo.
 
 ```text
 plealine/
