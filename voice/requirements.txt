@@ -1,0 +1,12 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+numpy>=1.26
+scikit-learn>=1.4
+# Models (large downloads on first use; run inside the firm's office or on a GPU server)
+faster-whisper>=1.0
+# faster-whisper's decoder uses av.open(metadata_errors=...), removed in newer PyAV.
+av>=11,<17
+speechbrain>=1.0
+torch>=2.2
+torchaudio>=2.2
