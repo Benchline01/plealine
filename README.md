@@ -1,4 +1,5 @@
-# Firm Memory
+# plealine
+
 
 A private assistant for a professional firm's documents and calls. Staff ask a question and get an answer
 with the exact source: the document and page, or the call, speaker and timestamp. Each person only gets
