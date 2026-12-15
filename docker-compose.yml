@@ -1,0 +1,78 @@
+# Firm Memory: one stack per firm. Runs on a laptop for demos, or on a server inside the firm's office.
+#
+#   docker compose up -d
+#   docker compose exec ollama ollama pull bge-m3
+#   Set FM_OPENAI_API_KEY for Groq answers (see .env.example).
+#   docker compose exec api python -m app.seed      # demo data (optional)
+#   open http://localhost:3000
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: fm
+      POSTGRES_PASSWORD: ${FM_DB_PASSWORD:?Set FM_DB_PASSWORD in .env}
+      POSTGRES_DB: firm_memory
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fm -d firm_memory"]
+      interval: 5s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes: [ollama:/root/.ollama]
+    # For an NVIDIA GPU, uncomment:
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+
+  voice:
+    build: ./voice
+    environment:
+      VOICE_WHISPER_MODEL: ${VOICE_WHISPER_MODEL:-small}
+      VOICE_DEVICE: ${VOICE_DEVICE:-cpu}
+      VOICE_COMPUTE_TYPE: ${VOICE_COMPUTE_TYPE:-int8}
+    volumes: [voicemodels:/srv/models]
+    # Shared with the RAG copy on this computer; never expose this internal service publicly.
+    ports: ["127.0.0.1:8100:8100"]
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      FM_FIRM_NAME: ${FM_FIRM_NAME:-Demo Law Chambers}
+      FM_DATABASE_URL: postgresql://fm:${FM_DB_PASSWORD:?Set FM_DB_PASSWORD in .env}@db:5432/firm_memory
+      FM_SECRET_KEY: ${FM_SECRET_KEY:?Set FM_SECRET_KEY to a long random string}
+      FM_LEDGER_KEY: ${FM_LEDGER_KEY:-}
+      FM_ARCHIVE_KEY: ${FM_ARCHIVE_KEY:-}
+      FM_DATA_DIR: /srv/data
+      FM_EMBED_PROVIDER: ollama
+      FM_EMBED_MODEL: ${FM_EMBED_MODEL:-bge-m3}
+      FM_EMBED_DIM: ${FM_EMBED_DIM:-1024}
+      FM_LLM_PROVIDER: ${FM_LLM_PROVIDER:-ollama}
+      FM_LLM_MODEL: ${FM_LLM_MODEL:-qwen2.5:7b-instruct}
+      FM_OPENAI_BASE_URL: ${FM_OPENAI_BASE_URL:-https://api.groq.com/openai/v1}
+      FM_OPENAI_API_KEY: ${FM_OPENAI_API_KEY:-}
+      FM_ONNX_RERANKER_DIR: ${FM_ONNX_RERANKER_DIR:-/srv/api/models/reranker_onnx}
+      FM_RERANKER_MIN_SCORE: ${FM_RERANKER_MIN_SCORE:--3.5}
+      HF_HOME: /srv/data/hf_cache
+      FM_OLLAMA_URL: http://ollama:11434
+      FM_VOICE_URL: http://voice:8100
+      FM_CORS_ORIGINS: '["${FM_WEB_ORIGIN:-http://localhost:3000}"]'
+    volumes: [archive:/srv/data]
+    ports: ["127.0.0.1:8000:8000"]
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${FM_API_PUBLIC_URL:-http://localhost:8000}
+    depends_on: [api]
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes:
+  dbdata: {}
+  ollama: {}
+  voicemodels: {}
+  archive: {}
