@@ -5,7 +5,7 @@ A private assistant for a professional firm's documents and calls. Staff ask a q
 with the exact source: the document and page, or the call, speaker and timestamp. Each person only gets
 answers from what their role allows, and every question is on record.
 
-Built by Ritesh Pandey and Atharva as a new, jointly owned venture. Phase 1 (demo build) of the plan.
+Built by Ritesh Pandey and Atharv Sharma as a new, jointly owned venture. Phase 1 (demo build) of the plan.
 
 ## What works today
 
