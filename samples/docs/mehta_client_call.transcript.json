@@ -1,0 +1,15 @@
+{
+  "language": "en",
+  "duration": 412.0,
+  "speaker_count": 2,
+  "segments": [
+    {"speaker": "Priya Shah", "known": true, "start": 3.2, "end": 11.8, "lang": "en", "text": "Good afternoon Mr. Mehta. I'm calling about the flat in Seabreeze Residency and the order from the Small Causes Court."},
+    {"speaker": "Rajesh Mehta", "known": false, "start": 12.4, "end": 24.0, "lang": "en", "text": "Yes, thank you. Mr. Desai still hasn't paid anything for June, July and August, and now September is also pending."},
+    {"speaker": "Priya Shah", "known": true, "start": 24.6, "end": 41.0, "lang": "en", "text": "Understood. The court has directed him to deposit two lakh fifty five thousand within four weeks. Separately, under clause 9 of the agreement, two months of non-payment lets you terminate with fifteen days' notice."},
+    {"speaker": "Rajesh Mehta", "known": false, "start": 41.5, "end": 63.0, "lang": "en", "text": "Then let's do that. Please send him the termination notice. But give him the full sixty days instead of fifteen, I don't want it to look like we are harassing him, and the society is also involved."},
+    {"speaker": "Priya Shah", "known": true, "start": 63.4, "end": 74.0, "lang": "en", "text": "So a termination notice with sixty days' notice period, while we continue the court case for the arrears. Correct?"},
+    {"speaker": "Rajesh Mehta", "known": false, "start": 74.5, "end": 88.0, "lang": "en", "text": "Correct. And I want to see the draft notice by Friday, before it goes. Also don't adjust the deposit against arrears yet."},
+    {"speaker": "Priya Shah", "known": true, "start": 88.5, "end": 99.0, "lang": "en", "text": "Noted. Draft by Friday, sixty days' notice, and we keep the security deposit untouched for now. I'll also note the next hearing on 14 January."},
+    {"speaker": "Rajesh Mehta", "known": false, "start": 99.5, "end": 104.0, "lang": "en", "text": "Perfect. Thank you, Priya."}
+  ]
+}
