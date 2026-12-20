@@ -10,23 +10,28 @@
 """
 from __future__ import annotations
 
-import re
+import hashlib
+import json
 import logging
-import time
+import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from typing import Any
 
+import redis
+
 from ..core import audit
 from ..core.access import Principal, access_clause
+from ..core.cache import get_redis_client
 from ..core.config import get_settings
 from ..core.db import connection, get_pool
 from ..ingest.transcript import fmt_time
 from .embeddings import get_embedder
 from .guardrails import check_input_safety
-from .llm import NOT_FOUND, Source, cited_numbers, get_writer, normalize_citations
+from .llm import NOT_FOUND, SYSTEM_PROMPT, Source, cited_numbers, get_writer, normalize_citations
 from .memory import get_session_memory
 from .rephraser import query_variants_for
 from .reranker import OnnxReranker
@@ -35,6 +40,8 @@ from .textutil import terms
 
 RRF_K = 60
 log = logging.getLogger(__name__)
+ASK_CACHE_VERSION = 1
+ASK_CACHE_TTL = 3600
 
 
 @dataclass
@@ -182,7 +189,9 @@ def retrieve(
     lex_sql = (_SELECT.format(extra=extra, access=clause, scope=scope)
                + f" AND c.tsv @@ {tsq} ORDER BY ts_rank_cd(c.tsv, {tsq}) DESC LIMIT %(n)s")
 
+    embedding_started = time.perf_counter()
     vectors = get_embedder().embed(variants)
+    embedding_ms = (time.perf_counter() - embedding_started) * 1000
     jobs: list[tuple[str, str, dict]] = []  # (kind, sql, params), in a fixed order so results never depend on timing
     for variant, qvec in zip(variants, vectors):
         params = {**base_params, "q": variant, "qvec": str(qvec)}
@@ -190,8 +199,10 @@ def retrieve(
             jobs.append(("vector", vec_sql, params))
         if mode in ("hybrid", "lexical"):
             jobs.append(("lexical", lex_sql, params))
+    database_started = time.perf_counter()
     row_sets = run_queries([(sql, params) for _, sql, params in jobs],
                            s.retrieval_parallel if parallel is None else parallel)
+    database_ms = (time.perf_counter() - database_started) * 1000
 
     found: dict[int, Candidate] = {}
     for (kind, _, _), rows in zip(jobs, row_sets):
@@ -208,11 +219,16 @@ def retrieve(
     ranked = sorted(found.values(), key=lambda c: -c.fused)
 
     reranker = get_reranker()
+    rerank_ms = 0.0
     if reranker and ranked:
+        rerank_started = time.perf_counter()
         scores = reranker.predict([(question, c.text) for c in ranked])
+        rerank_ms = (time.perf_counter() - rerank_started) * 1000
         for c, score in zip(ranked, scores):
             c.rerank = float(score)
         ranked.sort(key=lambda c: -(c.rerank or 0.0))
+    log.info("retrieval timings embedding_ms=%.1f database_ms=%.1f rerank_ms=%.1f variants=%d candidates=%d",
+             embedding_ms, database_ms, rerank_ms, len(variants), len(ranked))
     return ranked
 
 
@@ -294,6 +310,34 @@ def citation(n: int, c: Candidate) -> dict:
             "evidence_id": f"chunk:{c.chunk_id}", "version": c.version, "passage": c.parent_text}
 
 
+def _ask_cache_key(user: Principal, question: str, matter_id: str | None, history_text: str,
+                   revision: int, settings, selection: SelectionConfig) -> str:
+    identity = {
+        "version": ASK_CACHE_VERSION,
+        "user": [user.id, user.role, sorted(user.matter_ids), user.can("all_matters"), user.can("hr_docs")],
+        "question": question,
+        "matter": matter_id,
+        "history": history_text,
+        "revision": revision,
+        "embed": [settings.embed_provider, settings.embed_model, settings.embed_dim],
+        "answer": [settings.llm_provider, settings.llm_model, settings.ollama_url,
+                   settings.openai_base_url, SYSTEM_PROMPT],
+        "retrieval": [settings.candidates, settings.current_versions_only, settings.rephraser_enabled,
+                      settings.reranker_model, settings.onnx_reranker_dir, settings.rerank_tokenizer,
+                      settings.reranker_min_score, settings.min_similarity, settings.hnsw_ef_search,
+                      asdict(selection)],
+    }
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return f"ask:{digest}"
+
+
+def _record_ask(user: Principal, question: str, matter_id: str | None, result: AskResult) -> None:
+    audit.record(user.id, "ask", "question", None, {
+        "question": question, "matter_id": matter_id, "refused": result.refused, "reason": result.reason,
+        "sources": [{"document_id": c["document_id"], "chunk_id": c["chunk_id"]} for c in result.citations],
+    })
+
+
 def ask(
     user: Principal,
     question: str,
@@ -319,6 +363,29 @@ def ask(
     history_text = memory.get_history_text() if memory else ""
 
     cfg = SelectionConfig.from_settings()
+    cache = get_redis_client()
+    cache_key = None
+    if cache:
+        with connection() as conn:
+            revision = conn.execute("SELECT revision FROM ask_cache_revision WHERE id = 1").fetchone()["revision"]
+        cache_key = _ask_cache_key(user, question, matter_id, history_text, revision, s, cfg)
+        try:
+            cached = cache.get(cache_key)
+        except redis.RedisError as exc:
+            log.debug("Ask response cache read failed: %s", type(exc).__name__)
+        else:
+            if cached:
+                try:
+                    result = AskResult(**json.loads(cached))
+                except (TypeError, ValueError, KeyError) as exc:
+                    log.debug("Ask response cache entry invalid: %s", type(exc).__name__)
+                else:
+                    if memory is not None and not result.refused:
+                        memory.add_turn(question, result.answer, [c["title"] for c in result.citations])
+                    _record_ask(user, question, matter_id, result)
+                    log.info("ask cache hit total_ms=%.1f", (time.perf_counter() - started) * 1000)
+                    return result
+
     retrieval_started = time.perf_counter()
     cands = retrieve(user, question, matter_id, history_text=history_text, need_vectors=cfg.needs_vectors)
     retrieval_ms = (time.perf_counter() - retrieval_started) * 1000
@@ -346,10 +413,12 @@ def ask(
             if memory is not None:
                 memory.add_turn(question, result.answer, [c["title"] for c in result.citations])
 
-    audit.record(user.id, "ask", "question", None, {
-        "question": question, "matter_id": matter_id, "refused": result.refused, "reason": result.reason,
-        "sources": [{"document_id": c["document_id"], "chunk_id": c["chunk_id"]} for c in result.citations],
-    })
+    _record_ask(user, question, matter_id, result)
+    if cache and cache_key:
+        try:
+            cache.setex(cache_key, ASK_CACHE_TTL, json.dumps(asdict(result), separators=(",", ":")))
+        except redis.RedisError as exc:
+            log.debug("Ask response cache write failed: %s", type(exc).__name__)
     log.info("ask timings retrieval_ms=%.1f answer_ms=%.1f total_ms=%.1f", retrieval_ms, answer_ms,
              (time.perf_counter() - started) * 1000)
     return result

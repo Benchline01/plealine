@@ -12,6 +12,7 @@ from typing import Protocol
 import httpx
 import redis
 
+from ..core.cache import get_redis_client
 from ..core.config import get_settings
 from .textutil import sentences, terms
 
@@ -149,10 +150,8 @@ def get_writer() -> AnswerWriter:
         writer, endpoint = ExtractiveWriter(), ""
     else:
         raise ValueError(f"Unknown FM_LLM_PROVIDER: {s.llm_provider}")
-    if s.redis_url:
-        return CachedAnswerWriter(writer, redis.Redis.from_url(s.redis_url, decode_responses=True,
-                                                               socket_connect_timeout=0.2, socket_timeout=0.2),
-                                  f"{s.llm_provider}:{endpoint}:{s.llm_model}:")
+    if client := get_redis_client():
+        return CachedAnswerWriter(writer, client, f"{s.llm_provider}:{endpoint}:{s.llm_model}:")
     return writer
 
 

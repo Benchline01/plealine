@@ -57,6 +57,7 @@ services:
       FM_ARCHIVE_KEY: ${FM_ARCHIVE_KEY:-}
       FM_DATA_DIR: /srv/data
       FM_EMBED_PROVIDER: ollama
+      FM_RETRIEVAL_PARALLEL: "true"
       FM_EMBED_MODEL: ${FM_EMBED_MODEL:-bge-m3}
       FM_EMBED_DIM: ${FM_EMBED_DIM:-1024}
       FM_LLM_PROVIDER: ${FM_LLM_PROVIDER:-ollama}

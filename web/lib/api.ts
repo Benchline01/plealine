@@ -32,6 +32,8 @@ export interface Citation {
 export interface AskResult {
   question?: string;
   answer: string;
+  runtime_ms: number;
+  e2e_ms?: number;
   refused: boolean;
   reason: string | null;
   citations: Citation[];

@@ -42,12 +42,13 @@ function Ask() {
     setActive(null);
     setAsked(label);
     try {
+      const started = performance.now();
       const r = await send();
       if (r.question) {
         setQuestion(r.question);
         setAsked(r.question);
       }
-      setResult(r);
+      setResult({ ...r, e2e_ms: performance.now() - started });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -160,6 +161,7 @@ function Ask() {
           <section className="result-answer" aria-label="Answer">
             <div className="asked">{asked}</div>
             <AnswerText text={result.answer} active={active} onRef={showSource} />
+            <div className="response-time">End to end: {((result.e2e_ms ?? result.runtime_ms) / 1000).toFixed(2)}s · engine: {(result.runtime_ms / 1000).toFixed(2)}s</div>
             <ReadAloud text={result.answer} />
             <p className="disclaimer">Quoted from your files. Check the source before relying on it; this is not legal advice.</p>
           </section>

@@ -227,6 +227,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Result: the answer reads like a memo; sources sit in the rail like annexures */
 .result-answer { margin-top: 36px; }
 .result-answer .asked { color: var(--ink-3); font-size: var(--t-sm); margin-bottom: 10px; }
+.response-time { color: var(--ink-3); font-size: var(--t-sm); margin-top: 10px; }
 .answer { font-family: var(--serif); font-size: 1.1875rem; line-height: 1.65; color: var(--ink); max-width: 66ch; white-space: pre-wrap; }
 .ref {
   display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin: 0 2px;

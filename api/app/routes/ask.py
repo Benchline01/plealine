@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from time import perf_counter
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -20,10 +21,16 @@ class AskIn(BaseModel):
     session_id: str | None = None
 
 
+def _timed_result(result: search.AskResult, started: float) -> dict:
+    return {**asdict(result), "runtime_ms": round((perf_counter() - started) * 1000, 1)}
+
+
 @router.post("/ask")
 def ask(body: AskIn, user: Principal = Depends(current_user)):
+    started = perf_counter()
     try:
-        return asdict(search.ask(user, body.question, body.matter_id or None, session_id=body.session_id or None))
+        result = search.ask(user, body.question, body.matter_id or None, session_id=body.session_id or None)
+        return _timed_result(result, started)
     except AnswerServiceError as exc:
         raise HTTPException(503, str(exc)) from exc
 
