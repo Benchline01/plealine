@@ -55,7 +55,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <div className="bar-inner">
           <Link href="/" className="mark">
             <Mark />
-            <span>Firm Memory</span>
+            <span>Plealine</span>
           </Link>
           <nav className="nav" aria-label="Main">
             {LINKS.filter((l) => l.show(me)).map((l) => (

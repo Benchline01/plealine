@@ -33,7 +33,7 @@ export default function LoginPage() {
   return (
     <div className="login">
       <div className="login-card">
-        <div className="mark"><Mark size={26} /><span>Firm Memory</span></div>
+        <div className="mark"><Mark size={26} /><span>Plealine</span></div>
         <h1>Sign in</h1>
         <p>Use your work email. You'll only see the matters you're on.</p>
         <form onSubmit={submit} className="grid">

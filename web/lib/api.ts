@@ -1,4 +1,4 @@
-// Small client for the Firm Memory API. The token is kept in this browser only.
+// Small client for the Plealine API. The token is kept in this browser only.
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const TOKEN_KEY = "fm_token";
 
