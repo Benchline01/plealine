@@ -18,6 +18,13 @@ services:
       interval: 5s
       retries: 20
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
   ollama:
     image: ollama/ollama:latest
     volumes: [ollama:/root/.ollama]
@@ -40,9 +47,11 @@ services:
       dockerfile: api/Dockerfile
     depends_on:
       db: { condition: service_healthy }
+      redis: { condition: service_healthy }
     environment:
       FM_FIRM_NAME: ${FM_FIRM_NAME:-Demo Law Chambers}
       FM_DATABASE_URL: postgresql://fm:${FM_DB_PASSWORD:?Set FM_DB_PASSWORD in .env}@db:5432/firm_memory
+      FM_REDIS_URL: redis://redis:6379/0
       FM_SECRET_KEY: ${FM_SECRET_KEY:?Set FM_SECRET_KEY to a long random string}
       FM_LEDGER_KEY: ${FM_LEDGER_KEY:-}
       FM_ARCHIVE_KEY: ${FM_ARCHIVE_KEY:-}

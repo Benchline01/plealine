@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import re
+import logging
+import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -32,6 +34,7 @@ from .selection import SelectionConfig, select
 from .textutil import terms
 
 RRF_K = 60
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -297,6 +300,7 @@ def ask(
     matter_id: str | None = None,
     session_id: str | None = None,
 ) -> AskResult:
+    started = time.perf_counter()
     question = question.strip()
     if matter_id and not user.can_see_matter(matter_id):
         result = AskResult(answer="You don't have access to that matter.", refused=True, reason="no_access")
@@ -315,14 +319,19 @@ def ask(
     history_text = memory.get_history_text() if memory else ""
 
     cfg = SelectionConfig.from_settings()
+    retrieval_started = time.perf_counter()
     cands = retrieve(user, question, matter_id, history_text=history_text, need_vectors=cfg.needs_vectors)
+    retrieval_ms = (time.perf_counter() - retrieval_started) * 1000
+    answer_ms = 0.0
     if not confident(cands, question):
         result = AskResult(answer="I couldn't find this in the documents and calls you have access to.",
                            refused=True, reason="not_found")
     else:
         top = select(cands, cfg).chosen
         sources = [Source(n=i + 1, label=c.label(), text=c.parent_text) for i, c in enumerate(top)]
+        answer_started = time.perf_counter()
         text = normalize_citations(get_writer().answer(question, sources))
+        answer_ms = (time.perf_counter() - answer_started) * 1000
         used = [n for n in cited_numbers(text) if 1 <= n <= len(top)]
         if text.strip() == NOT_FOUND or NOT_FOUND in text[:20] or not used:
             result = AskResult(answer="I couldn't find this in the documents and calls you have access to.",
@@ -341,4 +350,6 @@ def ask(
         "question": question, "matter_id": matter_id, "refused": result.refused, "reason": result.reason,
         "sources": [{"document_id": c["document_id"], "chunk_id": c["chunk_id"]} for c in result.citations],
     })
+    log.info("ask timings retrieval_ms=%.1f answer_ms=%.1f total_ms=%.1f", retrieval_ms, answer_ms,
+             (time.perf_counter() - started) * 1000)
     return result

@@ -13,6 +13,7 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = "postgresql://fm:fm@localhost:5432/firm_memory"
+    redis_url: str | None = None
 
     # Auth
     secret_key: str = "change-me-in-production"

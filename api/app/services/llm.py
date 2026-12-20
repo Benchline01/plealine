@@ -2,12 +2,15 @@
 must cite them as [n], and must say NOT_FOUND when they don't answer the question."""
 from __future__ import annotations
 
+import hashlib
+import logging
 import re
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Protocol
 
 import httpx
+import redis
 
 from ..core.config import get_settings
 from .textutil import sentences, terms
@@ -43,6 +46,27 @@ def build_user_prompt(question: str, sources: list[Source]) -> str:
 
 class AnswerWriter(Protocol):
     def answer(self, question: str, sources: list[Source]) -> str: ...
+
+
+class CachedAnswerWriter:
+    def __init__(self, writer: AnswerWriter, client: redis.Redis, identity: str):
+        self.writer, self.client, self.identity = writer, client, identity
+
+    def answer(self, question: str, sources: list[Source]) -> str:
+        prompt = SYSTEM_PROMPT + "\n" + build_user_prompt(question, sources)
+        key = "answer:" + hashlib.sha256((self.identity + prompt).encode()).hexdigest()
+        try:
+            if cached := self.client.get(key):
+                logging.getLogger(__name__).info("answer cache hit")
+                return cached
+        except redis.RedisError:
+            logging.getLogger(__name__).debug("Redis answer cache read failed", exc_info=True)
+        answer = self.writer.answer(question, sources)
+        try:
+            self.client.setex(key, 3600, answer)
+        except redis.RedisError:
+            logging.getLogger(__name__).debug("Redis answer cache write failed", exc_info=True)
+        return answer
 
 
 class OllamaWriter:
@@ -118,12 +142,18 @@ class ExtractiveWriter:
 def get_writer() -> AnswerWriter:
     s = get_settings()
     if s.llm_provider == "ollama":
-        return OllamaWriter(s.ollama_url, s.llm_model)
-    if s.llm_provider == "openai":
-        return OpenAICompatibleWriter(s.openai_base_url, s.openai_api_key, s.llm_model)
-    if s.llm_provider == "extractive":
-        return ExtractiveWriter()
-    raise ValueError(f"Unknown FM_LLM_PROVIDER: {s.llm_provider}")
+        writer, endpoint = OllamaWriter(s.ollama_url, s.llm_model), s.ollama_url
+    elif s.llm_provider == "openai":
+        writer, endpoint = OpenAICompatibleWriter(s.openai_base_url, s.openai_api_key, s.llm_model), s.openai_base_url
+    elif s.llm_provider == "extractive":
+        writer, endpoint = ExtractiveWriter(), ""
+    else:
+        raise ValueError(f"Unknown FM_LLM_PROVIDER: {s.llm_provider}")
+    if s.redis_url:
+        return CachedAnswerWriter(writer, redis.Redis.from_url(s.redis_url, decode_responses=True,
+                                                               socket_connect_timeout=0.2, socket_timeout=0.2),
+                                  f"{s.llm_provider}:{endpoint}:{s.llm_model}:")
+    return writer
 
 
 def complete_text(system_prompt: str, user_prompt: str) -> str | None:
