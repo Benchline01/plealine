@@ -2,13 +2,14 @@ import os
 import tempfile
 
 import psycopg
+from psycopg.conninfo import make_conninfo
 import pytest
 
 ADMIN_URL = os.environ.get("FM_TEST_ADMIN_URL", "postgresql://fm:fm@localhost:5432/postgres")
 TEST_DB = "firm_memory_test"
 
 os.environ.update({
-    "FM_DATABASE_URL": f"postgresql://fm:fm@localhost:5432/{TEST_DB}",
+    "FM_DATABASE_URL": make_conninfo(ADMIN_URL, dbname=TEST_DB),
     "FM_EMBED_PROVIDER": "hash",
     "FM_EMBED_DIM": "512",
     "FM_LLM_PROVIDER": "extractive",

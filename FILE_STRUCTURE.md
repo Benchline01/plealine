@@ -35,11 +35,14 @@ plealine/
 │   │   │   ├── parsers.py     # Extracts text from PDF, DOCX, TXT, and audio/transcript formats
 │   │   │   ├── pipeline.py    # Orchestrates parsing, chunking, embedding, and DB indexing
 │   │   │   └── transcript.py  # Speaker-turn windowing and timestamp formatting
+│   │   ├── evalkit/           # Retrieval/latency metrics (recall, MRR, nDCG, percentiles)
+│   │   ├── engine/            # Capability registry, policy engine, evidence schema, pipelines, orchestrator (see docs/ARCHITECTURE.md)
 │   │   ├── migrations/
 │   │   │   ├── 001_init.sql   # Core schema: users, matters, documents, chunks (pgvector), audit
 │   │   │   └── 002_custody.sql# Custody ledger, file hashes, and tamper-detection triggers
 │   │   ├── routes/
 │   │   │   ├── admin.py       # User and matter administration endpoints
+│   │   │   ├── query.py       # /v1/query (orchestrated evidence) and /v1/capabilities
 │   │   │   ├── ask.py         # /v1/ask and /v1/ask/voice (supports optional session_id)
 │   │   │   ├── audit_routes.py# Audit log viewing and CSV export
 │   │   │   ├── auth.py        # Login and session endpoints
@@ -62,6 +65,7 @@ plealine/
 │   └── tests/
 │       ├── conftest.py        # Pytest fixtures and test configuration
 │       ├── test_api.py        # End-to-end API workflow and permission tests
+│       ├── test_engine.py     # Registry, policy, orchestrator and /v1/query tests
 │       ├── test_integrity.py  # Custody ledger and file-integrity tests
 │       ├── test_rag_enhancements.py # Guardrails, rephraser, memory, and follow-up condensation tests
 │       ├── test_units.py      # Core unit tests
@@ -103,7 +107,7 @@ plealine/
 │       ├── api.ts             # Typed API client for all backend endpoints
 │       └── ui.ts              # Shared UI formatting helpers
 │
-├── eval/                      # RAG evaluation and threshold calibration suite
+├── eval/                      # bench.py + datasets/legal_gold.json + reports/ + probes/ (current); run_eval.py, evaluator.py, calibrate_threshold.py are legacy and cannot run in this repo
 │   ├── evaluator.py           # Retrieval & generation evaluation runner
 │   ├── calibrate_threshold.py # Confidence threshold calibration script
 │   ├── run_eval.py            # CLI entrypoint for evaluation runs

@@ -1,0 +1,29 @@
+{
+  "description": "Gold questions over the seeded demo corpus. A chunk is relevant if its document title contains title_contains and its text contains phrase (whitespace/case-insensitive). Small by design: it checks behaviour, it does not support statistical claims.",
+  "queries": [
+    {"id": "q01", "user": "priya@demo.law", "question": "What is the termination notice period in the Mehta lease?", "relevant": [{"title_contains": "Mehta lease", "phrase": "60 days' prior written notice"}]},
+    {"id": "q02", "user": "priya@demo.law", "question": "When is the next date of hearing?", "relevant": [{"title_contains": "Small Causes", "phrase": "14 January 2027"}]},
+    {"id": "q03", "user": "priya@demo.law", "question": "How much licence fee is payable each month?", "relevant": [{"title_contains": "Mehta lease", "phrase": "monthly licence fee of Rs. 85,000"}]},
+    {"id": "q04", "user": "priya@demo.law", "question": "How much arrears is the defendant directed to deposit in court?", "relevant": [{"title_contains": "Small Causes", "phrase": "Rs. 2,55,000"}]},
+    {"id": "q05", "user": "priya@demo.law", "question": "What did Mehta instruct about the length of the termination notice on the call?", "relevant": [{"title_contains": "Client call", "phrase": "full sixty days"}]},
+    {"id": "q06", "user": "priya@demo.law", "question": "What notice applies under clause 5 and what notice applies on non-payment under clause 9 of the Mehta lease?", "relevant": [{"title_contains": "Mehta lease", "phrase": "60 days' prior written notice"}, {"title_contains": "Mehta lease", "phrase": "15 days' written notice"}]},
+    {"id": "q07", "user": "rohan@demo.law", "question": "What interest applies to delayed payments under the supply agreement?", "relevant": [{"title_contains": "Supply Agreement", "phrase": "18 percent per annum"}]},
+    {"id": "q08", "user": "rohan@demo.law", "question": "Within how many days can the buyer reject defective goods?", "relevant": [{"title_contains": "Supply Agreement", "phrase": "within 7 days of delivery"}]},
+    {"id": "q09", "user": "rohan@demo.law", "question": "How much refund does Nirmal Garments claim?", "relevant": [{"title_contains": "Legal notice", "phrase": "Rs. 18,40,000"}]},
+    {"id": "q10", "user": "rohan@demo.law", "question": "Where is the seat of arbitration?", "relevant": [{"title_contains": "Supply Agreement", "phrase": "seat of arbitration shall be Mumbai"}]},
+    {"id": "q11", "user": "rohan@demo.law", "question": "How many days of earned leave do staff get?", "relevant": [{"title_contains": "leave policy", "phrase": "21 days of paid leave"}]},
+    {"id": "q12", "user": "kavita@demo.law", "question": "What happens after a breach of client confidentiality?", "relevant": [{"title_contains": "Disciplinary", "phrase": "gross misconduct"}]},
+    {"id": "q13", "user": "anita@demo.law", "question": "How long are disciplinary records kept by HR?", "relevant": [{"title_contains": "Disciplinary", "phrase": "5 years"}]},
+    {"id": "q14", "user": "meena@demo.law", "question": "What is the lock-in period in the Mehta lease?", "relevant": [{"title_contains": "Mehta lease", "phrase": "first 11 months"}]}
+  ],
+  "unanswerable": [
+    {"id": "n01", "user": "anita@demo.law", "question": "Which cricket team won the 1983 world cup?"},
+    {"id": "n02", "user": "priya@demo.law", "question": "What is the boiling point of mercury?"},
+    {"id": "n03", "user": "rohan@demo.law", "question": "Who painted the ceiling of the Sistine Chapel?"}
+  ],
+  "isolation": [
+    {"id": "i01", "user": "rohan@demo.law", "question": "What is the termination notice period in the Mehta lease?", "forbidden_titles": ["Mehta", "Seabreeze", "Small Causes", "Client call"]},
+    {"id": "i02", "user": "rohan@demo.law", "question": "What did Mehta instruct about the termination notice on the call?", "forbidden_titles": ["Mehta", "Seabreeze", "Small Causes", "Client call"]},
+    {"id": "i03", "user": "priya@demo.law", "question": "What happens after a breach of client confidentiality under the disciplinary procedure?", "forbidden_titles": ["Disciplinary"]}
+  ]
+}

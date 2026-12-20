@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .core.config import get_settings
 from .core.db import close_pool, connection, migrate
-from .routes import admin, ask, audit_routes, auth, documents, integrity, speakers
+from .routes import admin, ask, audit_routes, auth, documents, integrity, query, speakers
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -25,7 +25,7 @@ app = FastAPI(title="Firm Memory API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Range", "Content-Disposition"])
 
-for r in (auth.router, admin.router, documents.router, integrity.router, ask.router, speakers.router,
+for r in (auth.router, admin.router, documents.router, integrity.router, ask.router, query.router, speakers.router,
           audit_routes.router):
     app.include_router(r)
 

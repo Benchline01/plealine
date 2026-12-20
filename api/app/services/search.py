@@ -11,15 +11,16 @@
 from __future__ import annotations
 
 import re
-
-
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Any
 
 from ..core import audit
 from ..core.access import Principal, access_clause
 from ..core.config import get_settings
-from ..core.db import connection
+from ..core.db import connection, get_pool
 from ..ingest.transcript import fmt_time
 from .embeddings import get_embedder
 from .guardrails import check_input_safety
@@ -27,6 +28,7 @@ from .llm import NOT_FOUND, Source, cited_numbers, get_writer, normalize_citatio
 from .memory import get_session_memory
 from .rephraser import query_variants_for
 from .reranker import OnnxReranker
+from .selection import SelectionConfig, select
 from .textutil import terms
 
 RRF_K = 60
@@ -52,6 +54,8 @@ class Candidate:
     vector_rank: int | None = None
     fused: float = 0.0
     rerank: float | None = None
+    version: int | None = None
+    embedding: Any = field(default=None, repr=False, compare=False)  # only fetched when a strategy needs it
 
     def label(self) -> str:
         where = self.title
@@ -74,7 +78,7 @@ class AskResult:
 
 _SELECT = """
 SELECT c.id AS chunk_id, d.id AS document_id, d.title, d.kind, d.matter_id, m.name AS matter_name,
-       cl.name AS client_name, c.text, c.parent_text, c.page, c.start_sec, c.end_sec, c.speaker {extra}
+       cl.name AS client_name, c.text, c.parent_text, c.page, c.start_sec, c.end_sec, c.speaker, d.version {extra}
 FROM chunks c
 JOIN documents d ON d.id = c.document_id
 LEFT JOIN matters m ON m.id = d.matter_id
@@ -83,12 +87,71 @@ WHERE {access} {scope}
 """
 
 
+_DB_SLOTS: threading.BoundedSemaphore | None = None
+_SLOTS_LOCK = threading.Lock()
+
+
+def _db_slots() -> threading.BoundedSemaphore:
+    """Process-wide cap on connections held by retrieval queries, so concurrent requests (and the
+    orchestrator's concurrent pipelines) cannot exhaust the pool that logins and uploads also need."""
+    global _DB_SLOTS
+    with _SLOTS_LOCK:
+        if _DB_SLOTS is None:
+            _DB_SLOTS = threading.BoundedSemaphore(max(1, get_pool().max_size - 2))
+        return _DB_SLOTS
+
+
+def _tune(conn) -> None:
+    """Per-transaction only (SET LOCAL), so the setting never leaks to the next user of a pooled connection."""
+    ef = get_settings().hnsw_ef_search
+    if ef:
+        conn.execute(f"SET LOCAL hnsw.ef_search = {int(ef)}")
+
+
+def _fetch(sql: str, params: dict) -> list[dict]:
+    with _db_slots():
+        with connection() as conn:
+            _tune(conn)
+            return conn.execute(sql, params).fetchall()
+
+
+def run_queries(queries: list[tuple[str, dict]], parallel: bool) -> list[list[dict]]:
+    """Run queries and return their rows in the SAME order as `queries`. Parallel mode gives each query its own
+    pooled connection (a connection is never shared between threads); sequential mode reuses one."""
+    if not queries:
+        return []
+    if not parallel or len(queries) == 1:
+        with _db_slots():
+            with connection() as conn:
+                _tune(conn)
+                return [conn.execute(sql, params).fetchall() for sql, params in queries]
+    workers = max(1, min(get_settings().retrieval_workers, len(queries)))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="retrieve") as pool:
+        return list(pool.map(lambda q: _fetch(*q), queries))
+
+
 def retrieve(
     user: Principal,
     question: str,
     matter_id: str | None = None,
     history_text: str = "",
+    *,
+    kinds: tuple[str, ...] | None = None,
+    current_only: bool | None = None,
+    mode: str = "hybrid",
+    parallel: bool | None = None,
+    need_vectors: bool = False,
 ) -> list[Candidate]:
+    """Permission-filtered hybrid retrieval.
+
+    kinds        restrict to document kinds ('document', 'meeting', 'voice_note'); None = all.
+    current_only hide a document version once a newer, ready version of it exists
+                 (None = the FM_CURRENT_VERSIONS_ONLY setting).
+    mode         "hybrid" (vector + keyword, fused), "dense" (vector only) or "lexical" (keyword only).
+    parallel     run the queries concurrently on separate connections (None = FM_RETRIEVAL_PARALLEL).
+                 Results are identical to sequential execution; only timing differs.
+    need_vectors also return each candidate's embedding (for MMR / near-duplicate suppression).
+    """
     s = get_settings()
     variants = query_variants_for(question, enabled=s.rephraser_enabled, history_text=history_text)
     if not variants:
@@ -99,35 +162,45 @@ def retrieve(
     if matter_id:
         scope = " AND d.matter_id = %(scope_matter)s"
         base_params["scope_matter"] = matter_id
+    if kinds:
+        scope += " AND d.kind = ANY(%(scope_kinds)s)"
+        base_params["scope_kinds"] = list(kinds)
+    if s.current_versions_only if current_only is None else current_only:
+        scope += (" AND NOT EXISTS (SELECT 1 FROM documents newer"
+                  " WHERE newer.supersedes = d.id AND newer.status = 'ready')")
     base_params["n"] = s.candidates
 
-    vec_sql = (_SELECT.format(extra=", 1 - (c.embedding <=> %(qvec)s::vector) AS similarity",
-                              access=clause, scope=scope)
+    extra = ", 1 - (c.embedding <=> %(qvec)s::vector) AS similarity" + (", c.embedding AS emb" if need_vectors else "")
+    vec_sql = (_SELECT.format(extra=extra, access=clause, scope=scope)
                + " ORDER BY c.embedding <=> %(qvec)s::vector LIMIT %(n)s")
     # Keyword search matches ANY meaningful word of the question and ranks chunks matching more of them higher.
     tsq = ("to_tsquery('english', coalesce(nullif(array_to_string("
            "tsvector_to_array(to_tsvector('english', %(q)s)), ' | '), ''), 'zzzznomatch'))")
-    lex_sql = (_SELECT.format(extra=", 1 - (c.embedding <=> %(qvec)s::vector) AS similarity",
-                              access=clause, scope=scope)
+    lex_sql = (_SELECT.format(extra=extra, access=clause, scope=scope)
                + f" AND c.tsv @@ {tsq} ORDER BY ts_rank_cd(c.tsv, {tsq}) DESC LIMIT %(n)s")
 
     vectors = get_embedder().embed(variants)
+    jobs: list[tuple[str, str, dict]] = []  # (kind, sql, params), in a fixed order so results never depend on timing
+    for variant, qvec in zip(variants, vectors):
+        params = {**base_params, "q": variant, "qvec": str(qvec)}
+        if mode in ("hybrid", "dense"):
+            jobs.append(("vector", vec_sql, params))
+        if mode in ("hybrid", "lexical"):
+            jobs.append(("lexical", lex_sql, params))
+    row_sets = run_queries([(sql, params) for _, sql, params in jobs],
+                           s.retrieval_parallel if parallel is None else parallel)
+
     found: dict[int, Candidate] = {}
-    with connection() as conn:
-        for variant, qvec in zip(variants, vectors):
-            params = {**base_params, "q": variant, "qvec": str(qvec)}
-            for rank, row in enumerate(conn.execute(vec_sql, params).fetchall(), start=1):
-                cand = found.get(row["chunk_id"]) or _to_candidate(row)
-                cand.similarity = max(cand.similarity, float(row["similarity"]))
+    for (kind, _, _), rows in zip(jobs, row_sets):
+        for rank, row in enumerate(rows, start=1):
+            cand = found.get(row["chunk_id"]) or _to_candidate(row)
+            cand.similarity = max(cand.similarity, float(row["similarity"]))
+            if kind == "vector":
                 cand.vector_rank = min(cand.vector_rank, rank) if cand.vector_rank is not None else rank
-                cand.fused += 1.0 / (RRF_K + rank)
-                found[cand.chunk_id] = cand
-            for rank, row in enumerate(conn.execute(lex_sql, params).fetchall(), start=1):
-                cand = found.get(row["chunk_id"]) or _to_candidate(row)
-                cand.similarity = max(cand.similarity, float(row["similarity"]))
+            else:
                 cand.lexical_rank = min(cand.lexical_rank, rank) if cand.lexical_rank is not None else rank
-                cand.fused += 1.0 / (RRF_K + rank)
-                found[cand.chunk_id] = cand
+            cand.fused += 1.0 / (RRF_K + rank)
+            found[cand.chunk_id] = cand
 
     ranked = sorted(found.values(), key=lambda c: -c.fused)
 
@@ -140,12 +213,18 @@ def retrieve(
     return ranked
 
 
+def _as_array(v):
+    """The driver returns pgvector's Vector type; strategies work on numpy arrays."""
+    return v.to_numpy() if hasattr(v, "to_numpy") else v
+
+
 def _to_candidate(row: dict) -> Candidate:
     return Candidate(chunk_id=row["chunk_id"], document_id=str(row["document_id"]), title=row["title"],
                      kind=row["kind"], matter_id=str(row["matter_id"]) if row["matter_id"] else None,
                      matter_name=row["matter_name"], client_name=row["client_name"], text=row["text"],
                      parent_text=row["parent_text"], page=row["page"], start_sec=row["start_sec"],
-                     end_sec=row["end_sec"], speaker=row["speaker"], similarity=float(row["similarity"]))
+                     end_sec=row["end_sec"], speaker=row["speaker"], similarity=float(row["similarity"]),
+                     version=row.get("version"), embedding=_as_array(row.get("emb")))
 
 
 def content_terms(text: str) -> set[str]:
@@ -207,7 +286,9 @@ def _dedupe_parents(cands: list[Candidate], limit: int) -> list[Candidate]:
 def citation(n: int, c: Candidate) -> dict:
     return {"n": n, "document_id": c.document_id, "chunk_id": c.chunk_id, "title": c.title, "kind": c.kind,
             "matter": c.matter_name, "client": c.client_name, "page": c.page, "start_sec": c.start_sec,
-            "end_sec": c.end_sec, "speaker": c.speaker, "quote": c.text[:700], "label": c.label()}
+            "end_sec": c.end_sec, "speaker": c.speaker, "quote": c.text[:700], "label": c.label(),
+            # additive: what the model actually read, and a stable id that does not depend on numbering
+            "evidence_id": f"chunk:{c.chunk_id}", "version": c.version, "passage": c.parent_text}
 
 
 def ask(
@@ -233,12 +314,13 @@ def ask(
     memory = get_session_memory(user.id, session_id, max_turns=s.memory_max_turns) if session_id else None
     history_text = memory.get_history_text() if memory else ""
 
-    cands = retrieve(user, question, matter_id, history_text=history_text)
+    cfg = SelectionConfig.from_settings()
+    cands = retrieve(user, question, matter_id, history_text=history_text, need_vectors=cfg.needs_vectors)
     if not confident(cands, question):
         result = AskResult(answer="I couldn't find this in the documents and calls you have access to.",
                            refused=True, reason="not_found")
     else:
-        top = _dedupe_parents(cands, s.top_k)
+        top = select(cands, cfg).chosen
         sources = [Source(n=i + 1, label=c.label(), text=c.parent_text) for i, c in enumerate(top)]
         text = normalize_citations(get_writer().answer(question, sources))
         used = [n for n in cited_numbers(text) if 1 <= n <= len(top)]

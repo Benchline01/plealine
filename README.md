@@ -172,3 +172,12 @@ user can't see; metadata checks flag Photoshop-made and backdated PDFs, re-saved
 Know-how only, no copied code: Atharva's RAG pipeline (hybrid search, reranking, citations, confidence gate),
 Ritesh's speech project (the SpeechBrain ECAPA choice for speaker identification) and LearnCraft (role-based
 login, the archive design).
+
+## Architecture refactor status
+
+A capability registry, a three-layer policy engine (feature / data / action), a shared evidence schema and
+a bounded, failure-isolated pipeline orchestrator now exist in `api/app/engine/` (Phase 1). `/v1/ask` is
+unchanged; `POST /v1/query` returns orchestrated evidence and `GET /v1/capabilities` lists what the signed-in
+user may use. Phase 2 (retrieval strategies: adaptive K, MMR, near-duplicate suppression, parallel queries, a benchmark in
+`eval/bench.py`) is partly implemented and **off by default**. Phases 3 to 5 are **not** implemented. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the
+audit, what was verified, known limits and next steps.

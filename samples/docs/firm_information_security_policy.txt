@@ -1,0 +1,11 @@
+SAMPLE DOCUMENT - FICTIONAL, FOR DEMONSTRATION ONLY
+
+DEMO LAW CHAMBERS - INFORMATION SECURITY POLICY (applies to all staff)
+
+1. Access. Use only your assigned office account and access client or firm information needed for your work. Do not share passwords or leave an unlocked device unattended.
+
+2. Devices and storage. Keep operating system and security updates current on devices used for office work. Store work files only in approved office systems; do not copy client files to personal email, personal cloud storage, or removable media without written approval from the IT administrator and matter partner.
+
+3. Sharing and disposal. Check recipients and attachments before sending documents. Use the office's approved secure sharing method for confidential files. Shred printed work papers or place them in the locked disposal bin when no longer needed.
+
+4. Reporting an incident. Report a lost device, suspected account compromise, or misdirected confidential document to the IT administrator and a partner immediately. Do not delete messages or files that may help investigate the incident.

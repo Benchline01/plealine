@@ -41,6 +41,8 @@ DOCUMENTS = [
     ("kapoor_supply_agreement.txt", "Kapoor-Nirmal Supply Agreement", "matter", "KAP-2026-01"),
     ("kapoor_legal_notice.txt", "Legal notice from Nirmal Garments, 22 Oct 2026", "matter", "KAP-2026-01"),
     ("firm_leave_policy.txt", "Firm leave policy", "firm", None),
+    ("firm_expense_policy.txt", "Firm expense reimbursement policy", "firm", None),
+    ("firm_information_security_policy.txt", "Firm information security policy", "firm", None),
     ("hr_disciplinary_procedure.txt", "Disciplinary procedure (HR only)", "hr", None),
 ]
 CALL = ("mehta_client_call.transcript.json", "Client call with Rajesh Mehta, 28 Oct 2026", "MEH-2026-01")

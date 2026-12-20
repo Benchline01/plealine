@@ -49,6 +49,27 @@ class Settings(BaseSettings):
     guardrails_enabled: bool = True
     rephraser_enabled: bool = True
     memory_max_turns: int = 5
+    current_versions_only: bool = True  # hide a document version once a newer ready version exists
+
+    # Retrieval strategies. Defaults reproduce the original behaviour; enable only what a benchmark supports.
+    retrieval_parallel: bool = False   # run the vector and keyword queries concurrently (separate connections)
+    retrieval_workers: int = 4
+    hnsw_ef_search: int | None = None  # raise (e.g. 200-400) if permission-filtered vector search returns too few rows at scale
+    select_mode: str = "fixed"         # "fixed" (top_k) or "adaptive" (score-relative cutoff)
+    adaptive_min_k: int = 2
+    adaptive_max_k: int = 8
+    adaptive_floor: float = 0.5        # keep candidates scoring >= this share of the best; calibrate on eval data
+    mmr_lambda: float | None = None    # None = off
+    dedupe_near_duplicates: bool = False
+    dedupe_similarity: float = 0.97
+    dedupe_overlap: float = 0.9
+
+    # Orchestrator (api/app/engine)
+    tenant_id: str = "default"  # one deployment = one tenant today; carried through every execution context
+    disabled_capabilities: list[str] = []  # capability ids switched off for this deployment
+    engine_max_concurrency: int = 4  # pipelines running at once, capped below the DB pool size
+    engine_pipeline_timeout_s: float = 20.0
+    engine_retries: int = 1  # extra attempts for transient pipeline failures
 
     # Voice service
     voice_url: str = "http://localhost:8100"
